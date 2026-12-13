@@ -46,6 +46,7 @@ struct AccountState: Decodable, Equatable {
 
 @MainActor
 final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptMessageHandler {
+    @Published var headerCovered = false
     @Published var dark = true
     @Published var page = Page.overview
     @Published var accounts = AccountState()
@@ -64,10 +65,31 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
         controller.add(self, name: "route")
         controller.add(self, name: "theme")
         controller.add(self, name: "accounts")
+        controller.add(self, name: "headerCovered")
         let script = """
         const style = document.createElement('style');
         style.textContent = 'html.native-accounts .page-head .selector,html.native-accounts .account-tabs,.phone-tabs,.sidebar,.breadcrumbs .toggle{display:none!important} html:root{--dock-space:0px;--safe-top:0px;--safe-bottom:0px;--safe-left:0px;--safe-right:0px} .shell .workspace{margin-left:0!important}';
+        // Reserve the leading side of the existing toolbar for the native picker.
+        style.textContent += `
+          html.native-accounts .workspace .topbar {
+            position: sticky; top: 0; z-index: 12; height: 52px;
+            padding: 0 12px 0 16px; background: light-dark(#edefef,#0d0e10);
+          }
+          html.native-accounts:not(.header-covered) .topbar .breadcrumbs { visibility: hidden; width: 0; overflow: hidden }
+          html.native-accounts .workspace { margin: 0; border-radius: 0 }
+          html.native-accounts .shell { padding: 0 }
+        `;
         document.head.appendChild(style);
+        let covered;
+        function syncCover() {
+            const next = !!document.querySelector('dialog[open],.capture-dialog,.topbar .popover,.notice-history');
+            if (covered === next) return;
+            covered = next;
+            document.documentElement.classList.toggle("header-covered", next);
+            window.webkit.messageHandlers.headerCovered.postMessage(next);
+        }
+        new MutationObserver(syncCover).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['open']});
+        syncCover();
         function syncRoute() { window.webkit.messageHandlers.route.postMessage(location.hash.slice(1) || 'overview'); }
         function syncTheme() { window.webkit.messageHandlers.theme.postMessage(document.documentElement.dataset.theme !== "light"); }
         new MutationObserver(syncTheme).observe(document.documentElement, {attributes:true, attributeFilter:["data-theme"]});
@@ -105,11 +127,12 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
         guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
               url.host == server?.host, url.scheme == server?.scheme,
               url.port == server?.port else { return }
+        if message.name == "headerCovered", let value = message.body as? Bool { headerCovered = value; return }
         if message.name == "theme", let value = message.body as? Bool { dark = value; return }
         if message.name == "accounts" {
             guard let bytes = try? JSONSerialization.data(withJSONObject: message.body, options: .fragmentsAllowed),
-                  let state = try? JSONDecoder().decode(AccountState.self, from: bytes),
-                  state != accounts else { return }
+                  let state = try? JSONDecoder().decode(AccountState.self, from: bytes) else { return }
+            if state == accounts { return }
             accounts = state
             web.evaluateJavaScript("document.documentElement.classList.toggle('native-accounts', \(!state.slots.isEmpty))")
             return
@@ -152,6 +175,11 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
                 download = destination
             } catch { failure = "The image download failed. Check your connection and try again." }
         }
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        accounts = AccountState()
+        headerCovered = false
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { loading = false }
@@ -223,6 +251,103 @@ struct GlassStrip<Content: View>: View {
     }
 }
 
+struct AccountHeader: View {
+    let state: AccountState
+    let choose: (Slot) -> Void
+    @State private var showingAccounts = false
+    @GestureState private var translation: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var selected: Int {
+        state.slots.firstIndex { $0.id == state.scope } ?? 0
+    }
+
+    private func index(at distance: CGFloat) -> Int {
+        min(state.slots.count - 1, max(0, selected + Int((distance / 42).rounded())))
+    }
+
+    private func pick(_ index: Int) {
+        guard state.slots.indices.contains(index), index != selected else { return }
+        choose(state.slots[index])
+    }
+
+    var body: some View {
+        let i = index(at: translation)
+        if state.slots.indices.contains(i) {
+            let account = state.slots[i]
+            Button { showingAccounts = true } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: account.id == "all" ? "person.2.fill" : "person.fill")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 32, height: 32)
+                        .glassEffect(.regular.interactive(), in: Circle())
+                    Text(account.name)
+                        .font(.system(size: 16, weight: .semibold))
+                        .lineLimit(1).truncationMode(.tail)
+                        .contentTransition(.numericText(value: Double(i)))
+                    if state.slots.count > 1 {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: 150, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(state.slots.count < 2)
+            .accessibilityLabel("Account")
+            .accessibilityValue(account.name)
+            .accessibilityHint("Tap to choose an account or swipe sideways to switch.")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: pick(selected + 1)
+                case .decrement: pick(selected - 1)
+                @unknown default: break
+                }
+            }
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: i)
+            .sensoryFeedback(.selection, trigger: i)
+            .highPriorityGesture(DragGesture(minimumDistance: 10)
+                .updating($translation) { value, offset, _ in
+                    if abs(value.translation.width) > abs(value.translation.height) {
+                        offset = value.translation.width
+                    }
+                }
+                .onEnded { value in
+                    if abs(value.translation.width) > abs(value.translation.height) {
+                        pick(index(at: value.translation.width))
+                    }
+                })
+            .popover(isPresented: $showingAccounts, arrowEdge: .top) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(state.slots) { slot in
+                        Button {
+                            showingAccounts = false
+                            choose(slot)
+                        } label: {
+                            HStack {
+                                Text(slot.name).lineLimit(2)
+                                Spacer()
+                                if slot.id == state.scope {
+                                    Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 46).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(slot.id == state.scope ? .isSelected : [])
+                    }
+                }
+                .padding(6).frame(width: 232)
+                .presentationCompactAdaptation(.popover)
+            }
+        }
+    }
+}
+
 struct Dashboard: View {
     @StateObject private var browser = Browser()
     @AppStorage("dashboardURL") private var address = ""
@@ -243,19 +368,15 @@ struct Dashboard: View {
 
     var body: some View {
         WebContent(web: browser.web)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                let state = browser.accounts
-                if !state.slots.isEmpty {
-                    GlassStrip(count: state.slots.count,
-                               selected: state.slots.firstIndex { $0.id == state.scope } ?? 0,
-                               height: 44, onSelect: { browser.choose(state.slots[$0]) }) { i, active in
-                        Text(state.slots[i].name).font(.subheadline.weight(active ? .bold : .medium))
-                            .lineLimit(1).minimumScaleFactor(0.65)
-                            .foregroundStyle(active ? Color.accentColor : Color.primary)
-                    }
+            .overlay(alignment: .topLeading) {
+                if !browser.headerCovered && !browser.accounts.slots.isEmpty {
+                    AccountHeader(state: browser.accounts, choose: browser.choose)
+                        .padding(.leading, 16)
+                        .frame(height: 52)
                 }
             }
-            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+            .background((browser.dark ? Color(red: 13/255, green: 14/255, blue: 16/255)
+                                       : Color(red: 237/255, green: 239/255, blue: 239/255)).ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) { navigation }
             .overlay {
                 if browser.loading { ProgressView().padding().glassEffect() }
