@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useWarning } from './Feedback'
+import history from './history.json'
 import { stamp } from './model'
 type Release = {
   tag_name: string
@@ -12,6 +13,48 @@ type Release = {
   files: number
 }
 export function Releases() {
+  const [macro, setMacro] = useState(false)
+  return (
+    <>
+      <div className="account-tabs">
+        <button aria-pressed={!macro} onClick={() => setMacro(false)}>Dashboard</button>
+        <button aria-pressed={macro} onClick={() => setMacro(true)}>Natro Macro</button>
+      </div>
+      {macro ? <MacroReleases /> : <DashboardHistory />}
+    </>
+  )
+}
+
+function DashboardHistory() {
+  const [query, setQuery] = useState('')
+  const [oldest, setOldest] = useState(false)
+  const rows = history.filter(([version, note]) =>
+    ('v' + version + ' ' + note).toLowerCase().includes(query.trim().toLowerCase()))
+  if (oldest) rows.reverse()
+  return <section className="panel release-table">
+    <div className="panel-head">
+      <h2>Dashboard history</h2>
+      <small>Installed v{history[0][0]}</small>
+    </div>
+    <div className="release-filters">
+      <input className="release-search" type="search" aria-label="Search dashboard versions" placeholder="Search versions…" value={query}
+        onChange={event => setQuery(event.target.value)} />
+      <button className="subtle-btn" onClick={() => setOldest(!oldest)}>{oldest ? 'Oldest first' : 'Newest first'}</button>
+    </div>
+    <p>Source snapshots begin at v1.5.19. Earlier entries are from local records, with gaps where records are missing.</p>
+    <dl className="build-history">
+      {rows.map(([version, note]) => <div key={version}>
+        <dt>{['1.5.19', '1.5.20', '1.5.21'].includes(version)
+          ? <a href={'https://github.com/im-mp3/Natro-Macro-Dashboard/releases/tag/v' + version} target="_blank" rel="noreferrer">v{version}</a>
+          : 'v' + version}</dt>
+        <dd>{note}</dd>
+      </div>)}
+    </dl>
+    {!rows.length && <p>No matching versions.</p>}
+  </section>
+}
+
+function MacroReleases() {
   const [items, setItems] = useState<Release[]>([]),
     [epoch, setEpoch] = useState(0),
     [busy, setBusy] = useState(true),

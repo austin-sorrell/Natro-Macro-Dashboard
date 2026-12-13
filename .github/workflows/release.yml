@@ -33,6 +33,7 @@ jobs:
           path: |
             natro-analytics.zip
             ios/Dashboard.ipa
+            release-notes.md
           retention-days: 2
   publish:
     needs: build
@@ -51,13 +52,5 @@ jobs:
           sha256sum natro-analytics.zip Dashboard.ipa > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Natro Macro Dashboard $GITHUB_REF_NAME" \
-            --notes "This release fixes update package validation on newer Python versions.
-
-          ### Windows
-          Download **natro-analytics.zip**, extract it and run **initalize.bat** once. Use **start.bat** for subsequent launches. The ZIP includes the dashboard, telemetry collector and Live Capture. Install Natro Macro separately.
-
-          ### iPhone
-          Download **Dashboard.ipa** for iOS 26 or later and sign it with AltStore Classic. The Safari web app is also available without signing. Both connect to your Windows dashboard.
-
-          [Windows setup](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md) · [iPhone installation and automatic refresh](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/ios/README.md)" \
+            --notes-file release-notes.md \
             natro-analytics.zip Dashboard.ipa SHA256SUMS.txt

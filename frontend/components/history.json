@@ -1,0 +1,78 @@
+[
+  [
+    "1.5.21",
+    "Native account switcher, draggable navigation, version history and full demo reports."
+  ],
+  [
+    "1.5.20",
+    "Windows updater compatibility with newer Python versions."
+  ],
+  [
+    "1.5.19",
+    "Session honey on Overview and My Analytics. First public source snapshot, including the native iPhone client."
+  ],
+  [
+    "1.5.18",
+    "Solid mobile web controls for the Home Screen app."
+  ],
+  [
+    "1.5.17",
+    "Mobile navigation and visual experiments."
+  ],
+  [
+    "1.5.16",
+    "Home Screen installation, safe areas and mobile navigation."
+  ],
+  [
+    "1.5.15",
+    "Image viewer, report zoom and downloads."
+  ],
+  [
+    "1.5.14",
+    "Telemetry updates for active time, paused sessions and honey readings."
+  ],
+  [
+    "1.5.13",
+    "Earlier telemetry adapter supported by the migration helper."
+  ],
+  [
+    "1.5.5–1.5.12",
+    "Windows launcher, setup wizard and live telemetry work. Individual version assignments are unverified."
+  ],
+  [
+    "1.5.4",
+    "Restart controls with a PIN and confirmation."
+  ],
+  [
+    "1.5.3",
+    "Rear case details and changes to the PC model."
+  ],
+  [
+    "1.5.2",
+    "Hardware scene and mobile layout refinements."
+  ],
+  [
+    "1.5.1",
+    "Updates to the hardware view."
+  ],
+  [
+    "1.5.0",
+    "PC hardware monitoring, 3D view and capture gallery."
+  ],
+  [
+    "1.4.0",
+    "Local Windows sessions and dashboard packaging."
+  ],
+  [
+    "1.3.0",
+    "Live view and report gallery."
+  ],
+  [
+    "1.2.0",
+    "Account profiles, hourly analysis and nectar tracking."
+  ],
+  [
+    "1.0.0",
+    "First recorded local dashboard build."
+  ]
+]

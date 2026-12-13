@@ -290,6 +290,9 @@ async def analytics(db, account, period, demo):
     from hourly import overview_stats
 
     overview = await overview_stats(db, ids)
+    if demo:
+        from demo import sample_overview
+        overview.update(sample_overview(ids))
     collections = await rows(db, f"""SELECT substr(summary,12) AS name,count(*) AS count
         FROM events WHERE {condition} AND summary LIKE 'Collected: %'
         GROUP BY name ORDER BY count DESC,name""", ids)

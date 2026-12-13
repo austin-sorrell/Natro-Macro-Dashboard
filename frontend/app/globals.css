@@ -2250,3 +2250,17 @@ button:not(:disabled):is([data-sensitive],.danger,.hw-restart-actions button,[ar
   padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right))
     calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
 }
+.build-history > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 18%) 1fr;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--edge);
+}
+.build-history dt { font-weight: 600 }
+.build-history dd { margin: 0; line-height: 1.55 }
+.build-history, .release-table > p { padding: 0 16px 12px }
+.release-table > p { color: var(--muted); font-size: 13px; line-height: 1.5 }
+@media (max-width: 520px) {
+  .build-history > div { grid-template-columns: 1fr; gap: 5px }
+}

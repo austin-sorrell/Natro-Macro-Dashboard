@@ -113,3 +113,16 @@ async def populate(path):
         await db.commit()
     finally:
         await db.close()
+
+
+def sample_overview(ids):
+    """Sample breakdowns for the overview cards in demo mode only."""
+    n = len(ids)
+    return {
+        "balloon_honey": sum([6.48e9, 4.66e9, 3.12e9, 2.94e9, 1.6e9][i]
+                             for i, slot in enumerate(ACCOUNTS) if slot in ids),
+        "balloons": 24 * n, "sessions": 4 * n, "ended": 3 * n,
+        "time": 60045 * n, "Gathering": 38940 * n, "Converting": 14460 * n,
+        "planter_time": 1440 * n, "combat": 2280 * n, "Other": 2925 * n,
+        "Disconnects": n, "Total Planters": 18 * n,
+    }
