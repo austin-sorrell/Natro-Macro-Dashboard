@@ -1,0 +1,71 @@
+name: Capture iPhone previews
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Boot simulator and build preview
+        run: |
+          set -eu
+          device=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if "iOS-26" in r or "iOS-27" in r for d in ds if d["name"] in ("iPhone 15 Pro","iPhone 16 Pro","iPhone 17 Pro","iPhone 16","iPhone 17")))')
+          echo "device=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          mkdir -p Dashboard.app
+          sed 's/url.scheme == "https" \&\& url.host == server/url.scheme == "http" \&\& url.host == server/' ios/Dashboard.swift > Preview.swift
+          sed -i "" 's/var page = Page.overview/var page = Page(rawValue: UserDefaults.standard.string(forKey: "previewPage") ?? "") ?? .overview/' Preview.swift
+          xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios26.0-simulator Preview.swift -o Dashboard.app/Dashboard
+          python3 - <<'PY'
+          import plistlib
+          with open('Dashboard.app/Info.plist','wb') as f:
+              plistlib.dump(dict(CFBundleIdentifier="local.natro.preview",CFBundleName="Dashboard",CFBundleExecutable="Dashboard",CFBundleVersion="1",CFBundlePackageType="APPL",UILaunchScreen={},UIDeviceFamily=[1],NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True)),f)
+          PY
+          codesign --force --sign - Dashboard.app
+          python3 -m pip install -q -r backend/requirements.txt
+          npm ci --prefix frontend --no-audit
+          npm run build --prefix frontend
+      - name: Capture sample accounts
+        run: |
+          set -eu
+          NATRO_DEMO=1 python3 -m uvicorn main:app --app-dir backend --port 8000 &
+          npm start --prefix frontend &
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" Dashboard.app
+          xcrun simctl ui "$device" appearance dark
+          xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 http://localhost:3000/api/session-ready
+          for page in overview graphs; do
+            xcrun simctl launch --terminate-running-process "$device" local.natro.preview -dashboardURL http://localhost:3000/ -previewPage "$page"
+            sleep 17
+            xcrun simctl io "$device" screenshot "$page.png"
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: screens
+          path: |
+            overview.png
+            graphs.png
+  save:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: screens
+      - run: |
+          git switch -c "previews-$GITHUB_RUN_ID"
+          git add overview.png graphs.png
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Capture demo screens in iOS Simulator'
+          git push origin "previews-$GITHUB_RUN_ID"
