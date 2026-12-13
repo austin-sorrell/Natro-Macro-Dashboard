@@ -47,7 +47,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum natro-analytics.zip ios/Dashboard.ipa > SHA256SUMS.txt
+          mv ios/Dashboard.ipa Dashboard.ipa
+          sha256sum natro-analytics.zip Dashboard.ipa > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Natro Macro Dashboard $GITHUB_REF_NAME" \
             --notes "This release fixes update package validation on newer Python versions.
@@ -59,4 +60,4 @@ jobs:
           Download **Dashboard.ipa** for iOS 26 or later and sign it with AltStore Classic. The Safari web app is also available without signing. Both connect to your Windows dashboard.
 
           [Windows setup](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md) · [iPhone installation and automatic refresh](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/ios/README.md)" \
-            natro-analytics.zip ios/Dashboard.ipa SHA256SUMS.txt
+            natro-analytics.zip Dashboard.ipa SHA256SUMS.txt
