@@ -1,0 +1,60 @@
+name: Publish release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check dashboard version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./frontend/package.json').version")"
+      - run: bash ios/build.sh
+      - name: Package and validate Windows installation
+        run: |
+          git archive --format=zip --prefix=natro-analytics/ -o natro-analytics.zip HEAD README.md docs backend frontend initalize.bat start.bat ios/README.md
+          PYTHONPATH=backend python3 - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from session_updates import stage, package_version
+          with TemporaryDirectory() as tmp:
+              folder = stage(Path("natro-analytics.zip"), Path(tmp), (0,0,0))
+              assert package_version(folder) == package_version(Path("."))
+          PY
+      - uses: actions/upload-artifact@v6
+        with:
+          name: downloads
+          path: |
+            natro-analytics.zip
+            ios/Dashboard.ipa
+          retention-days: 2
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: downloads
+      - name: Publish Windows and iPhone downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum natro-analytics.zip ios/Dashboard.ipa > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Natro Macro Dashboard $GITHUB_REF_NAME" \
+            --notes "### Windows
+          Download **natro-analytics.zip**, extract it and run **initalize.bat** once. Use **start.bat** for subsequent launches. The ZIP includes the dashboard, telemetry collector and Live Capture. Install Natro Macro separately.
+
+          ### iPhone
+          Download **Dashboard.ipa** for iOS 26 or later and sign it with AltStore Classic. The Safari web app is also available without signing. Both connect to your Windows dashboard.
+
+          [Windows setup](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md) · [iPhone installation and automatic refresh](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/ios/README.md)" \
+            natro-analytics.zip ios/Dashboard.ipa SHA256SUMS.txt

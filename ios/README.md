@@ -1,25 +1,30 @@
 # Dashboard for iPhone
 
-This SwiftUI client uses Apple’s Liquid Glass navigation on iOS 26 or later. The pages are served by your Windows dashboard in a shared WKWebView. The client stores the Tailscale address locally. Downloaded reports open an iOS sharing prompt.
-
-## Build the iPhone app
-
-Open **Actions → Build Dashboard** in the public repository. Select a completed run or choose **Run workflow**. Under **Artifacts**, download **Dashboard-iPhone** and extract `Dashboard.ipa`. Artifacts expire after seven days. The workflow uses a standard macOS runner for public repositories.
-
-To build locally on macOS with Xcode 26 or later, run `bash ios/build.sh` from the repository root. The output is `ios/Dashboard.ipa`.
+Dashboard uses SwiftUI for navigation and loads the pages from your Windows PC. The native app requires iOS 26 or later. For an installation without signing, use the [Safari web app](../docs/setup.md#install-dashboard-on-an-iphone).
 
 ## Install from Windows
 
-1. Follow the official Windows guide at https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows to set up **AltStore Classic** and AltServer. Use the free personal signing option. Enter Apple credentials only in the signing software on your devices.
-2. Transfer Dashboard.ipa to your iPhone through iCloud Drive or another private file transfer. Open AltStore Classic → My Apps → + and select the IPA. Follow the device prompts to trust your developer profile and enable Developer Mode if requested.
-3. Free personal provisioning expires every seven days. Run AltServer on the PC and refresh both AltStore and Dashboard in My Apps before they expire. Automatic refresh depends on connectivity. Apple account eligibility, device policies and successful signing are required.
+1. [Set up AltServer and AltStore Classic](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) on the PC and iPhone. Enable Wi-Fi sync when pairing the phone.
+2. Download [Dashboard.ipa](https://github.com/im-mp3/Natro-Macro-Dashboard/releases/latest/download/Dashboard.ipa) to Files on the iPhone.
+3. Open **AltStore Classic → My Apps → +** and select the IPA. Follow any prompts to trust your developer profile and enable Developer Mode.
+4. Run **start.bat** on Windows. [Connect through Tailscale](../docs/setup.md#install-dashboard-on-an-iphone) and enter the full HTTPS address, including port 8443, in Dashboard. The app remembers the address on this device. Use **More → Change server** to replace it.
 
-## Connect privately
+## Automatic refresh
 
-Run start.bat on your PC and connect both devices to the same Tailscale network. If you already have your HTTPS dashboard address, reuse it. Otherwise run this once on the PC and follow any Tailscale setup prompt.
+Free Apple signing lasts seven days. AltStore Classic can refresh Dashboard and itself in the background. You can reuse the same IPA across renewals.
 
-    tailscale serve --bg --https=8443 http://127.0.0.1:3000
+- Keep AltServer running on the PC and allow it to launch at sign-in. Leave the PC awake when you expect a refresh. Connect the iPhone and PC to the same local network. A Tailscale connection alone may not provide AltServer discovery.
+- On iPhone, allow **Settings → General → Background App Refresh** for AltStore. Enable **Background Refresh** in AltStore settings if available. Low Power Mode pauses background app refresh.
+- Test the connection with **AltStore → My Apps → Refresh All**. Check that both apps show seven days remaining.
 
-Open Dashboard on your iPhone and enter the HTTPS .ts.net address, including :8443. Sign in to your dashboard if prompted. More includes the additional pages, Reload and Change server. The PC and Tailscale connection are needed for live data.
+For a scheduled attempt, open **Shortcuts → Automation → + → Time of Day**. Pick a daily time when the PC is awake and the phone is home. Choose **Run Immediately**, create a blank automation and add AltStore’s **Refresh All Apps** action if available. Save and test it.
 
-The icon uses the Natro Macro community logo. This is an independent personal client.
+iOS can delay background tasks. Scheduling a daily attempt leaves time to retry if the PC is asleep or unreachable. Check **My Apps** before expiry and use **Refresh All** if needed. Dashboard cannot renew its own signature.
+
+## Build from source
+
+Run **Actions → Build Dashboard → Run workflow** on GitHub. Extract Dashboard.ipa from the Dashboard-iPhone artifact within seven days. The [release downloads](https://github.com/im-mp3/Natro-Macro-Dashboard/releases/latest) remain available separately.
+
+On a Mac with Xcode 26 or later, run `bash ios/build.sh` from the repository root. The output is `ios/Dashboard.ipa`.
+
+The icon uses the Natro Macro community logo.

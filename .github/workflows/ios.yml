@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['ios/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', '!ios/README.md', '.github/workflows/ios.yml']
 permissions:
   contents: read
 jobs:
@@ -12,11 +12,11 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: bash ios/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Dashboard-iPhone
           path: ios/Dashboard.ipa
