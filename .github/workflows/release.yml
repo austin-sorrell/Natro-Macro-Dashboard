@@ -50,7 +50,9 @@ jobs:
           sha256sum natro-analytics.zip ios/Dashboard.ipa > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Natro Macro Dashboard $GITHUB_REF_NAME" \
-            --notes "### Windows
+            --notes "This release fixes update package validation on newer Python versions.
+
+          ### Windows
           Download **natro-analytics.zip**, extract it and run **initalize.bat** once. Use **start.bat** for subsequent launches. The ZIP includes the dashboard, telemetry collector and Live Capture. Install Natro Macro separately.
 
           ### iPhone

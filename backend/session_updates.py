@@ -1,6 +1,7 @@
 """Select a complete dashboard release; never extract over the user's installation."""
 import hashlib
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -8,6 +9,12 @@ import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path, PureWindowsPath
+
+def reserved_name(name):
+    if hasattr(ntpath, "isreserved"):
+        return ntpath.isreserved(name)
+    return PureWindowsPath(name).is_reserved()
+
 
 MAX_BYTES = 32 * 1024 * 1024
 
@@ -71,7 +78,7 @@ def stage(archive, releases, current):
             for info in z.infolist():
                 parts = info.filename.rstrip("/").split("/")
                 if (parts[0] != "natro-analytics" or any(
-                    not re.fullmatch(r"[a-zA-Z0-9_.-]+", p) or p.endswith(".") or PureWindowsPath(p).is_reserved()
+                    not re.fullmatch(r"[a-zA-Z0-9_.-]+", p) or p.endswith(".") or reserved_name(p)
                     for p in parts
                 )):
                     raise ValueError("Unexpected path inside the dashboard update.")

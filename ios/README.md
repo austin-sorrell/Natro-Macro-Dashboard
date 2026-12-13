@@ -17,7 +17,7 @@ Free Apple signing lasts seven days. AltStore Classic can refresh Dashboard and 
 - On iPhone, allow **Settings → General → Background App Refresh** for AltStore. Enable **Background Refresh** in AltStore settings if available. Low Power Mode pauses background app refresh.
 - Test the connection with **AltStore → My Apps → Refresh All**. Check that both apps show seven days remaining.
 
-For a scheduled attempt, open **Shortcuts → Automation → + → Time of Day**. Pick a daily time when the PC is awake and the phone is home. Choose **Run Immediately**, create a blank automation and add AltStore’s **Refresh All Apps** action if available. Save and test it.
+For a scheduled attempt, use **Add to Siri** in [AltStore settings](https://faq.altstore.io/altstore-classic/your-altstore) if shown. Open **Shortcuts → Automation → + → Time of Day**. Pick a daily time when the PC is awake and the phone is home. Choose **Run Immediately**, create a blank automation and add AltStore’s **Refresh All Apps** action if available. Save and test it.
 
 iOS can delay background tasks. Scheduling a daily attempt leaves time to retry if the PC is asleep or unreachable. Check **My Apps** before expiry and use **Refresh All** if needed. Dashboard cannot renew its own signature.
 
