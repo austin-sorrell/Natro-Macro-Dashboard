@@ -409,6 +409,25 @@ export default function Dashboard() {
       navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Offline cache unavailable', error))
     }
   }, [])
+  useEffect(() => {
+    const bridge = (window as Window & {
+      webkit?: { messageHandlers?: { accounts?: { postMessage: (message: unknown) => void } } }
+    }).webkit?.messageHandlers?.accounts
+    if (!bridge) return
+    const supportsAll = ['My Analytics', 'Fleet Activity', 'Event Logs'].includes(view)
+    const slots: { id: Scope; name: string }[] = []
+    if (!locked && data?.accounts.length && (supportsAll || ['Overview', 'Live', 'Graphs'].includes(view))) {
+      if (supportsAll) slots.push({id: 'all', name: 'All'})
+      for (const {id, name} of data.accounts) slots.push({id, name})
+    }
+    const choose = (event: Event) => {
+      const id = (event as CustomEvent).detail
+      if (slots.some(slot => slot.id === id)) setScope(id)
+    }
+    window.addEventListener('dashboardAccount', choose)
+    bridge.postMessage({ slots, scope })
+    return () => window.removeEventListener('dashboardAccount', choose)
+  }, [data, locked, scope, view])
   const moreSelected = !phoneTabs.some(tab => tab.view === view)
   const TitleIcon = icons[view]
   const category = navGroups.find((g) => g.items.includes(view))?.name

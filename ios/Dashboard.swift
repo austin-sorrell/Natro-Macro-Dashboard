@@ -34,9 +34,21 @@ enum Page: String, CaseIterable, Identifiable {
     }
 }
 
+struct Slot: Identifiable, Decodable, Equatable {
+    let id: String
+    let name: String
+}
+
+struct AccountState: Decodable, Equatable {
+    var slots: [Slot] = []
+    var scope = ""
+}
+
 @MainActor
 final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptMessageHandler {
+    @Published var dark = true
     @Published var page = Page.overview
+    @Published var accounts = AccountState()
     @Published var failure: String?
     @Published var loading = false
     @Published var download: URL?
@@ -50,11 +62,16 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
         web.allowsBackForwardNavigationGestures = true
         let controller = web.configuration.userContentController
         controller.add(self, name: "route")
+        controller.add(self, name: "theme")
+        controller.add(self, name: "accounts")
         let script = """
         const style = document.createElement('style');
-        style.textContent = '.phone-tabs,.sidebar,.breadcrumbs .toggle{display:none!important} html:root{--dock-space:0px;--safe-top:0px;--safe-bottom:0px;--safe-left:0px;--safe-right:0px} .shell .workspace{margin-left:0!important}';
+        style.textContent = 'html.native-accounts .page-head .selector,html.native-accounts .account-tabs,.phone-tabs,.sidebar,.breadcrumbs .toggle{display:none!important} html:root{--dock-space:0px;--safe-top:0px;--safe-bottom:0px;--safe-left:0px;--safe-right:0px} .shell .workspace{margin-left:0!important}';
         document.head.appendChild(style);
         function syncRoute() { window.webkit.messageHandlers.route.postMessage(location.hash.slice(1) || 'overview'); }
+        function syncTheme() { window.webkit.messageHandlers.theme.postMessage(document.documentElement.dataset.theme !== "light"); }
+        new MutationObserver(syncTheme).observe(document.documentElement, {attributes:true, attributeFilter:["data-theme"]});
+        syncTheme();
         window.addEventListener('hashchange', syncRoute);
         syncRoute();
         """
@@ -62,6 +79,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
     }
 
     func connect(_ url: URL) {
+        accounts = AccountState()
         server = url
         failure = nil
         loading = true
@@ -77,8 +95,26 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
         }
     }
 
+    func choose(_ slot: Slot) {
+        guard accounts.slots.contains(slot), let data = try? JSONEncoder().encode(slot.id),
+              let id = String(data: data, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('dashboardAccount', {detail: \(id)}))")
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        if message.frameInfo.isMainFrame, let route = message.body as? String, let target = Page(rawValue: route) {
+        guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
+              url.host == server?.host, url.scheme == server?.scheme,
+              url.port == server?.port else { return }
+        if message.name == "theme", let value = message.body as? Bool { dark = value; return }
+        if message.name == "accounts" {
+            guard let bytes = try? JSONSerialization.data(withJSONObject: message.body, options: .fragmentsAllowed),
+                  let state = try? JSONDecoder().decode(AccountState.self, from: bytes),
+                  state != accounts else { return }
+            accounts = state
+            web.evaluateJavaScript("document.documentElement.classList.toggle('native-accounts', \(!state.slots.isEmpty))")
+            return
+        }
+        if let route = message.body as? String, let target = Page(rawValue: route) {
             page = target
         }
     }
@@ -136,10 +172,62 @@ struct WebContent: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
+// The selected capsule tracks the finger. Commit once on release so a drag
+// across several accounts sends only one analytics request.
+struct GlassStrip<Content: View>: View {
+    let count: Int
+    let selected: Int
+    let height: CGFloat
+    let onSelect: (Int) -> Void
+    @ViewBuilder let content: (Int, Bool) -> Content
+    @GestureState private var finger: CGFloat?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { box in
+            let width = box.size.width / CGFloat(max(count, 1))
+            let x = min(max(0, (finger ?? 0) - width / 2), box.size.width - width)
+            let active = finger == nil ? selected : Int((x / max(1, width)).rounded())
+            ZStack(alignment: .leading) {
+                Capsule().fill(.primary.opacity(0.11))
+                    .frame(width: width)
+                    .scaleEffect(finger == nil || reduceMotion ? 1 : 1.06)
+                    .offset(x: finger == nil ? CGFloat(selected) * width : x)
+                    .animation(reduceMotion || finger != nil ? nil : .spring(duration: 0.32, bounce: 0.2), value: selected)
+                    .animation(reduceMotion ? nil : .snappy, value: finger == nil)
+                HStack(spacing: 0) {
+                    ForEach(0..<count, id: \.self) { index in
+                        Button { onSelect(index) } label: {
+                            content(index, active == index)
+                                .frame(width: width, height: height)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityAddTraits(selected == index ? .isSelected : [])
+                    }
+                }.buttonStyle(.plain)
+            }
+            .contentShape(Rectangle())
+            .highPriorityGesture(DragGesture(minimumDistance: 7)
+                .updating($finger) { value, state, _ in state = value.location.x }
+                .onEnded { value in
+                    let index = min(count - 1, max(0, Int(value.location.x / max(width, 1))))
+                    if index != selected && index >= 0 { onSelect(index) }
+                })
+        }
+        .frame(height: height)
+        .padding(4)
+        .glassEffect(.regular.interactive(), in: Capsule())
+        .frame(maxWidth: 540)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+    }
+}
+
 struct Dashboard: View {
     @StateObject private var browser = Browser()
     @AppStorage("dashboardURL") private var address = ""
     @State private var editing = false
+    @State private var more = false
     @State private var draft = ""
 
     private var validated: URL? {
@@ -155,6 +243,19 @@ struct Dashboard: View {
 
     var body: some View {
         WebContent(web: browser.web)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                let state = browser.accounts
+                if !state.slots.isEmpty {
+                    GlassStrip(count: state.slots.count,
+                               selected: state.slots.firstIndex { $0.id == state.scope } ?? 0,
+                               height: 44, onSelect: { browser.choose(state.slots[$0]) }) { i, active in
+                        Text(state.slots[i].name).font(.subheadline.weight(active ? .bold : .medium))
+                            .lineLimit(1).minimumScaleFactor(0.65)
+                            .foregroundStyle(active ? Color.accentColor : Color.primary)
+                    }
+                }
+            }
+            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) { navigation }
             .overlay {
                 if browser.loading { ProgressView().padding().glassEffect() }
@@ -166,9 +267,23 @@ struct Dashboard: View {
                     }.padding().frame(maxWidth: .infinity, maxHeight: .infinity).background(.background)
                 }
             }
+            .environment(\.colorScheme, browser.dark ? .dark : .light)
             .onAppear {
                 if let url = URL(string: address), !address.isEmpty { browser.connect(url) }
                 else { editServer() }
+            }
+            .sheet(isPresented: $more) {
+                NavigationStack {
+                    List {
+                        ForEach(Page.allCases.dropFirst(4)) { tab in
+                            Button(tab.title, systemImage: tab.symbol) { more = false; browser.select(tab) }
+                        }
+                        Section {
+                            Button("Reload", systemImage: "arrow.clockwise") { more = false; browser.web.reload() }
+                            Button("Change server", systemImage: "network") { more = false; editServer() }
+                        }
+                    }.navigationTitle("More").navigationBarTitleDisplayMode(.inline)
+                }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $editing) {
                 NavigationStack {
@@ -197,39 +312,19 @@ struct Dashboard: View {
     private func editServer() { draft = address; editing = true }
 
     private var navigation: some View {
-        HStack(spacing: 0) {
-            ForEach(Page.allCases.prefix(4)) { tab in
-                Button { browser.select(tab) } label: {
-                    item(tab.title, tab.symbol, active: browser.page == tab)
-                }.accessibilityAddTraits(browser.page == tab ? .isSelected : [])
+        let tabs = Array(Page.allCases.prefix(4))
+        return GlassStrip(count: 5, selected: tabs.firstIndex(of: browser.page) ?? 4,
+                          height: 52, onSelect: { index in
+            if index == 4 { more = true } else { browser.select(tabs[index]) }
+        }) { index, active in
+            let tab = index == 4 ? nil : tabs[index]
+            VStack(spacing: 3) {
+                Image(systemName: tab?.symbol ?? "ellipsis")
+                    .font(.system(size: index == 2 ? 23 : 19, weight: .medium))
+                    .symbolVariant(active ? .fill : .none)
+                Text(tab?.title ?? "More").font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
             }
-            Menu {
-                ForEach(Page.allCases.dropFirst(4)) { tab in
-                    Button(tab.title, systemImage: tab.symbol) { browser.select(tab) }
-                }
-                Divider()
-                Button("Reload", systemImage: "arrow.clockwise") { browser.web.reload() }
-                Button("Change server", systemImage: "network") { editServer() }
-            } label: {
-                item("More", "ellipsis", active: !Page.allCases.prefix(4).contains(browser.page))
-            }
+            .foregroundStyle(active ? Color.accentColor : Color.primary)
         }
-        .buttonStyle(.plain)
-        .padding(5)
-        .glassEffect(.regular, in: Capsule())
-        .frame(maxWidth: 540)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-    }
-
-    private func item(_ title: String, _ symbol: String, active: Bool) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: symbol).font(.headline).symbolVariant(active ? .fill : .none)
-            Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .foregroundStyle(active ? Color.accentColor : Color.primary)
-        .background(active ? Color.primary.opacity(0.09) : Color.clear, in: Capsule())
-        .contentShape(Rectangle())
     }
 }
