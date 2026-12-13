@@ -1,5 +1,5 @@
 const prefix = 'natro-dashboard-'
-const cacheName = prefix + '1.5.22'
+const cacheName = prefix + '1.5.23'
 const assets = ['/offline.html', '/manifest.json', '/natro.png', '/icon-180.png', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', event => {

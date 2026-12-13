@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WebKit
 
 @main
@@ -122,7 +123,19 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
         web.load(URLRequest(url: URL(string: "#" + page.rawValue, relativeTo: url)!.absoluteURL))
     }
 
+    // Keep feedback on explicit choices, away from drag previews and WebKit updates.
+    private let selectionFeedback = UISelectionFeedbackGenerator()
+    private var lastSelectionTime: TimeInterval = -.infinity
+
+    private func selectionTick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastSelectionTime >= 0.25 else { return }
+        lastSelectionTime = now
+        selectionFeedback.selectionChanged()
+    }
+
     func select(_ target: Page) {
+        if target != page { selectionTick() }
         page = target
         if let server, failure != nil || web.url == nil {
             connect(server)
@@ -132,8 +145,10 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
     }
 
     func choose(_ slot: Slot) {
-        guard accounts.slots.contains(slot), let data = try? JSONEncoder().encode(slot.id),
+        guard slot.id != accounts.scope, accounts.slots.contains(slot),
+              let data = try? JSONEncoder().encode(slot.id),
               let id = String(data: data, encoding: .utf8) else { return }
+        selectionTick()
         web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('dashboardAccount', {detail: \(id)}))")
     }
 
@@ -324,7 +339,6 @@ struct AccountHeader: View {
                 }
             }
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: i)
-            .sensoryFeedback(.selection, trigger: i)
             .highPriorityGesture(DragGesture(minimumDistance: 10)
                 .updating($translation) { value, offset, _ in
                     if abs(value.translation.width) > abs(value.translation.height) {

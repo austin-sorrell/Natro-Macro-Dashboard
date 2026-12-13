@@ -1,5 +1,9 @@
 [
   [
+    "1.5.23",
+    "The iPhone app gives light haptic feedback when switching accounts or pages."
+  ],
+  [
     "1.5.22",
     "The iPhone account picker now shares the toolbar with notifications and appearance controls. Page content extends behind the bottom bar."
   ],

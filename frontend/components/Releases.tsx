@@ -44,7 +44,7 @@ function DashboardHistory() {
     <p>Source snapshots begin at v1.5.19. Earlier entries are from local records, with gaps where records are missing.</p>
     <dl className="build-history">
       {rows.map(([version, note]) => <div key={version}>
-        <dt>{['1.5.19', '1.5.20', '1.5.21', '1.5.22'].includes(version)
+        <dt>{['1.5.19', '1.5.20', '1.5.21', '1.5.22', '1.5.23'].includes(version)
           ? <a href={'https://github.com/im-mp3/Natro-Macro-Dashboard/releases/tag/v' + version} target="_blank" rel="noreferrer">v{version}</a>
           : 'v' + version}</dt>
         <dd>{note}</dd>
