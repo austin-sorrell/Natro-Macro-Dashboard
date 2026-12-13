@@ -6,7 +6,7 @@ jobs:
   capture:
     if: github.event.repository.private == false && github.ref == 'refs/heads/main'
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
@@ -39,7 +39,7 @@ jobs:
       - name: Capture sample accounts
         run: |
           set -eu
-          NATRO_DEMO=1 python3 -m uvicorn main:app --app-dir backend --port 8000 &
+          NATRO_DEMO=1 python3 -m uvicorn main:app --app-dir backend --port 8000 > sample.log 2>&1 &
           npm start --prefix frontend &
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" Dashboard.app
@@ -47,8 +47,16 @@ jobs:
           xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100
           curl -fsS --retry 10 --retry-connrefused --retry-delay 2 http://localhost:3000/api/session-ready
           for page in overview graphs; do
+            start=$(wc -l < sample.log)
             xcrun simctl launch --terminate-running-process "$device" local.natro.preview -dashboardURL http://localhost:3000/ -previewPage "$page"
-            sleep 17
+            endpoint='GET /api/analytics?account=Main'
+            if [ "$page" = graphs ]; then endpoint='GET /api/sample-report.png'; fi
+            for i in {1..60}; do
+              if tail -n "+$((start+1))" sample.log | grep -F "$endpoint" | grep -q '200 OK'; then break; fi
+              sleep 2
+            done
+            tail -n "+$((start+1))" sample.log | grep -F "$endpoint" | grep '200 OK'
+            sleep 7
             xcrun simctl io "$device" screenshot "$page.png"
           done
       - uses: actions/upload-artifact@v6
