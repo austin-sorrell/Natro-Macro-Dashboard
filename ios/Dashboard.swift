@@ -46,6 +46,7 @@ struct AccountState: Decodable, Equatable {
 
 @MainActor
 final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptMessageHandler {
+    @Published var modalOpen = false
     @Published var headerCovered = false
     @Published var dark = true
     @Published var page = Page.overview
@@ -66,9 +67,10 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
         controller.add(self, name: "theme")
         controller.add(self, name: "accounts")
         controller.add(self, name: "headerCovered")
+        controller.add(self, name: "modalOpen")
         let script = """
         const style = document.createElement('style');
-        style.textContent = 'html.native-accounts .page-head .selector,html.native-accounts .account-tabs,.phone-tabs,.sidebar,.breadcrumbs .toggle{display:none!important} html:root{--dock-space:0px;--safe-top:0px;--safe-bottom:0px;--safe-left:0px;--safe-right:0px} .shell .workspace{margin-left:0!important}';
+        style.textContent = 'html.native-accounts .page-head .selector,html.native-accounts .account-tabs,.phone-tabs,.sidebar,.breadcrumbs .toggle{display:none!important} html:root{--dock-space:calc(70px + max(34px, env(safe-area-inset-bottom, 0px)));--safe-top:0px;--safe-bottom:0px;--safe-left:0px;--safe-right:0px} .shell .workspace{margin-left:0!important}';
         // Reserve the leading side of the existing toolbar for the native picker.
         style.textContent += `
           html.native-accounts .workspace .topbar {
@@ -76,13 +78,25 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
             padding: 0 12px 0 16px; background: light-dark(#edefef,#0d0e10);
           }
           html.native-accounts:not(.header-covered) .topbar .breadcrumbs { visibility: hidden; width: 0; overflow: hidden }
-          html.native-accounts .workspace { margin: 0; border-radius: 0 }
-          html.native-accounts .shell { padding: 0 }
+          html:root { scroll-padding-bottom: var(--dock-space) }
+          html:root .shell .workspace {
+            margin: 0; border-radius: 0; min-height: 100dvh;
+            padding-bottom: var(--dock-space);
+          }
+          html:root .shell { padding: 0; background: var(--bg) }
+          html:root .workspace .topbar { background: light-dark(#edefef,#0d0e10) }
+          html:root .toast-stack { bottom: calc(var(--dock-space) + 6px) }
+          html:root .image-viewer { --safe-bottom: env(safe-area-inset-bottom, 34px) }
         `;
         document.head.appendChild(style);
-        let covered;
+        let covered, modalOpen;
         function syncCover() {
-            const next = !!document.querySelector('dialog[open],.capture-dialog,.topbar .popover,.notice-history');
+            const modal = !!document.querySelector('dialog[open],.capture-dialog');
+            if (modal !== modalOpen) {
+                modalOpen = modal;
+                window.webkit.messageHandlers.modalOpen.postMessage(modal);
+            }
+            const next = modal || !!document.querySelector('.topbar .popover,.notice-history');
             if (covered === next) return;
             covered = next;
             document.documentElement.classList.toggle("header-covered", next);
@@ -127,6 +141,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
         guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
               url.host == server?.host, url.scheme == server?.scheme,
               url.port == server?.port else { return }
+        if message.name == "modalOpen", let value = message.body as? Bool { modalOpen = value; return }
         if message.name == "headerCovered", let value = message.body as? Bool { headerCovered = value; return }
         if message.name == "theme", let value = message.body as? Bool { dark = value; return }
         if message.name == "accounts" {
@@ -180,6 +195,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKScriptM
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         accounts = AccountState()
         headerCovered = false
+        modalOpen = false
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { loading = false }
@@ -367,7 +383,12 @@ struct Dashboard: View {
     }
 
     var body: some View {
-        WebContent(web: browser.web)
+        // Extend the page through the home indicator, keeping controls in the safe area.
+        GeometryReader { viewport in
+            WebContent(web: browser.web)
+                .frame(width: viewport.size.width,
+                       height: viewport.size.height + viewport.safeAreaInsets.bottom)
+        }
             .overlay(alignment: .topLeading) {
                 if !browser.headerCovered && !browser.accounts.slots.isEmpty {
                     AccountHeader(state: browser.accounts, choose: browser.choose)
@@ -377,7 +398,11 @@ struct Dashboard: View {
             }
             .background((browser.dark ? Color(red: 13/255, green: 14/255, blue: 16/255)
                                        : Color(red: 237/255, green: 239/255, blue: 239/255)).ignoresSafeArea())
-            .safeAreaInset(edge: .bottom, spacing: 0) { navigation }
+            .overlay(alignment: .bottom) {
+                if !browser.modalOpen {
+                    navigation
+                }
+            }
             .overlay {
                 if browser.loading { ProgressView().padding().glassEffect() }
                 if let failure = browser.failure {
