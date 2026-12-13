@@ -21,7 +21,7 @@ Natro Macro Dashboard monitors Bee Swarm Simulator accounts running in separate 
 </p>
 <p align="center"><sub>Overview and Graphs in iOS Simulator with sample accounts. <a href="backend/sample-report.png">View the full sample report</a></sub></p>
 
-The iPhone client displays the same dashboard in a shared WebKit view. SwiftUI provides the Liquid Glass account switcher and bottom navigation. Dragging across the accounts previews the selection and releasing loads that account. Overview, Analytics, Live and Graphs stay within thumb reach. More opens the remaining pages in a sheet.
+The iPhone client displays the same dashboard in a shared WebKit view. SwiftUI provides the Liquid Glass account switcher and bottom navigation. The account name shares the top bar with notifications and appearance controls. A tap opens the account list. A horizontal drag previews accounts and switches on release. Overview, Analytics, Live and Graphs stay within thumb reach. More opens the remaining pages in a sheet.
 
 The web version runs in Safari or as a Home Screen app. Both the native app and the web version connect to the PC through a private Tailscale network.
 

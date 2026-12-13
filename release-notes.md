@@ -1,8 +1,9 @@
-## Dashboard 1.5.21 · iPhone 1.1
+## Dashboard 1.5.22 · iPhone 1.2
 
-- Drag across the native Liquid Glass account switcher to move between the main account and alts. The selection takes effect on release.
-- The five-position bottom bar supports taps and dragging. More opens a resizable sheet.
-- The dashboard’s Releases page separates local project history from Natro Macro releases. Historical records go back to v1.0.0. The [first archived source](https://github.com/im-mp3/Natro-Macro-Dashboard/releases/tag/v1.5.19) is v1.5.19.
-- Demo mode includes an expanded hourly report and sample activity breakdowns.
+The active account now appears beside the notification and appearance controls. Removing the extra row leaves more space for charts and session details.
 
-The native account switcher requires the updated web dashboard. Earlier servers retain their web controls. The iPhone package requires personal signing.
+The page extends behind the Liquid Glass navigation to the home indicator. The last item scrolls clear of the bar, and opening a full-screen report hides the navigation.
+
+Tap the account name to see all accounts, or drag sideways across it and release to switch.
+
+Only the iPhone app needs updating when the PC already runs Dashboard 1.5.21. The Windows package includes the updated release history.

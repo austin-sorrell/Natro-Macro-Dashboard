@@ -1,5 +1,9 @@
 [
   [
+    "1.5.22",
+    "The iPhone account picker now shares the toolbar with notifications and appearance controls. Page content extends behind the bottom bar."
+  ],
+  [
     "1.5.21",
     "Native account switcher, draggable navigation, version history and full demo reports."
   ],
