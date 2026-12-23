@@ -27,7 +27,7 @@ The web version runs in Safari or as a Home Screen app. Both the native app and 
 
 ## How it works
 
-Each Windows session sends Natro Macro events and reports to a local Python collector. It stores readings, event history and images in SQLite. The Next.js interface reads from that database through the collector’s API. The capture helper runs in each Roblox session so it can access the correct window.
+Each Windows session sends Natro Macro events and reports to a Python collector. It stores readings, event history and images in SQLite. The Next.js interface reads from that database through the collector’s API. The capture helper runs in each Roblox session so it can access the correct window.
 
 The Hardware page combines sensor readings with a 3D model of the host PC. Restarting Roblox or the PC requires a separate PIN and confirmation.
 
